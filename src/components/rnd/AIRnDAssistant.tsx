@@ -1,9 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { useServerFn } from "@tanstack/react-start";
 import { Bot, Brain, Zap } from "lucide-react";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { useRnDAI } from "@/hooks/useRnDAI";
+import { useAiMessages, useInvalidateRnD } from "@/hooks/useRnDData";
+import { saveChatMessage } from "@/lib/rnd-data.functions";
 import { cn } from "@/lib/utils";
 import { AIAssistantChat, type ChatMessage } from "./ai-assistant/AIAssistantChat";
 import { AIAssistantForm } from "./ai-assistant/AIAssistantForm";
@@ -16,13 +20,49 @@ import { CHAT_CAPABILITY_ID, capabilities, type FieldValues } from "./ai-assista
  */
 export const AIRnDAssistant = () => {
   const api = useRnDAI();
+  const invalidate = useInvalidateRnD();
+  const saveMessage = useServerFn(saveChatMessage);
   const [activeId, setActiveId] = useState<string>(CHAT_CAPABILITY_ID);
+  const [sessionId, setSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [values, setValues] = useState<Record<string, FieldValues>>({});
   const [results, setResults] = useState<Record<string, string | null>>({});
 
   const active = capabilities.find((entry) => entry.id === activeId) ?? capabilities[0]!;
   const activeValues = values[active.id] ?? {};
+  const activeSessionId = sessionId ? `${sessionId}:${active.id}` : null;
+  const { data: savedMessages } = useAiMessages(activeSessionId);
+
+  useEffect(() => {
+    let id = window.localStorage.getItem("rnd-ai-session-id");
+    if (!id) {
+      id = window.crypto.randomUUID();
+      window.localStorage.setItem("rnd-ai-session-id", id);
+    }
+    setSessionId(id);
+  }, []);
+
+  useEffect(() => {
+    if (!savedMessages) return;
+    if (active.id === CHAT_CAPABILITY_ID) {
+      setMessages(savedMessages.map(({ role, content }) => ({ role, content })));
+      return;
+    }
+    const latestResult = [...savedMessages].reverse().find((message) => message.role === "assistant");
+    if (latestResult) setResults((previous) => ({ ...previous, [active.id]: latestResult.content }));
+  }, [active.id, savedMessages]);
+
+  const persistMessage = async (role: "user" | "assistant", content: string) => {
+    if (!activeSessionId) return;
+    try {
+      await saveMessage({ data: { session_id: activeSessionId, role, content } });
+      await invalidate(["rnd", "ai-messages", activeSessionId]);
+    } catch (error) {
+      toast.error("AI response was not saved", {
+        description: error instanceof Error ? error.message : undefined,
+      });
+    }
+  };
 
   const setField = (key: string, value: string) =>
     setValues((prev) => ({ ...prev, [active.id]: { ...(prev[active.id] ?? {}), [key]: value } }));
@@ -30,14 +70,26 @@ export const AIRnDAssistant = () => {
   const runAction = async (index: number) => {
     const action = active.actions[index];
     if (!action) return;
+    const request = Object.entries(activeValues)
+      .filter(([, value]) => value.trim())
+      .map(([key, value]) => `${key}: ${value}`)
+      .join("\n");
+    if (request) await persistMessage("user", request);
     const result = await action.run(api, activeValues);
-    setResults((prev) => ({ ...prev, [active.id]: result }));
+    if (result) {
+      setResults((prev) => ({ ...prev, [active.id]: result }));
+      await persistMessage("assistant", result);
+    }
   };
 
   const sendChat = async (message: string) => {
     setMessages((prev) => [...prev, { role: "user", content: message }]);
+    await persistMessage("user", message);
     const reply = await api.chat(message, "R&D Assistant");
-    if (reply) setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
+    if (reply) {
+      setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
+      await persistMessage("assistant", reply);
+    }
   };
 
   return (

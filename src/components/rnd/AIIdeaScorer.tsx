@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
 import { motion } from "framer-motion";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -8,6 +10,8 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useRnDAI } from "@/hooks/useRnDAI";
+import { rndKeys, useIdeaEvaluations, useInvalidateRnD } from "@/hooks/useRnDData";
+import { saveIdeaEvaluation } from "@/lib/rnd-data.functions";
 import {
   Lightbulb,
   Brain,
@@ -25,33 +29,15 @@ import {
   Plus
 } from "lucide-react";
 
-interface IdeaScore {
-  innovation: number;
-  feasibility: number;
-  marketPotential: number;
-  resourceEfficiency: number;
-  strategicFit: number;
-  overall: number;
-}
-
-interface EvaluatedIdea {
-  id: string;
-  title: string;
-  description: string;
-  category: string;
-  scores: IdeaScore;
-  aiAnalysis: string;
-  timestamp: Date;
-}
-
 export const AIIdeaScorer = () => {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
-  const [evaluatedIdeas, setEvaluatedIdeas] = useState<EvaluatedIdea[]>([]);
   const [currentAnalysis, setCurrentAnalysis] = useState<string | null>(null);
-
   const { isLoading, evaluateIdea } = useRnDAI();
+  const { data: evaluations = [], isLoading: historyLoading } = useIdeaEvaluations();
+  const saveEvaluation = useServerFn(saveIdeaEvaluation);
+  const invalidate = useInvalidateRnD();
 
   const categories = [
     { id: "ai", label: "AI/ML", color: "violet" },
@@ -63,53 +49,34 @@ export const AIIdeaScorer = () => {
   ];
 
   const handleEvaluate = async () => {
-    if (!title || !description) return;
+    if (title.trim().length < 2 || description.trim().length < 5) {
+      toast.error("Add a title and a description before evaluating");
+      return;
+    }
 
-    const response = await evaluateIdea(title, description, category || "General");
-    
-    if (response) {
-      // Parse scores from response (simulated - in real app would parse from AI)
-      const scores: IdeaScore = {
-        innovation: Math.floor(Math.random() * 30) + 70,
-        feasibility: Math.floor(Math.random() * 30) + 60,
-        marketPotential: Math.floor(Math.random() * 30) + 65,
-        resourceEfficiency: Math.floor(Math.random() * 30) + 55,
-        strategicFit: Math.floor(Math.random() * 30) + 70,
-        overall: 0
-      };
-      scores.overall = Math.floor(
-        (scores.innovation + scores.feasibility + scores.marketPotential + 
-         scores.resourceEfficiency + scores.strategicFit) / 5
-      );
-
-      const newIdea: EvaluatedIdea = {
-        id: Date.now().toString(),
-        title,
-        description,
-        category: category || "General",
-        scores,
-        aiAnalysis: response,
-        timestamp: new Date()
-      };
-
-      setEvaluatedIdeas(prev => [newIdea, ...prev]);
+    const response = await evaluateIdea(title.trim(), description.trim(), category || "General");
+    if (!response) return;
+    try {
+      await saveEvaluation({
+        data: {
+          title: title.trim(),
+          description: description.trim(),
+          category: category || "General",
+          scores: {},
+          ai_analysis: response,
+        },
+      });
       setCurrentAnalysis(response);
       setTitle("");
       setDescription("");
       setCategory("");
+      await invalidate(["rnd", "idea-evaluations"]);
+      toast.success("AI evaluation saved");
+    } catch (error) {
+      toast.error("Could not save this evaluation", {
+        description: error instanceof Error ? error.message : undefined,
+      });
     }
-  };
-
-  const getScoreColor = (score: number) => {
-    if (score >= 80) return "text-emerald-400";
-    if (score >= 60) return "text-amber-400";
-    return "text-red-400";
-  };
-
-  const getScoreGradient = (score: number) => {
-    if (score >= 80) return "from-emerald-600 to-cyan-600";
-    if (score >= 60) return "from-amber-600 to-orange-600";
-    return "from-red-600 to-pink-600";
   };
 
   return (
