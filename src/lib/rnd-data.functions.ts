@@ -189,6 +189,17 @@ export const voteFeedback = createServerFn({ method: "POST" })
     return { votes };
   });
 
+export const updateFeedbackStatus = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z.object({ id: z.string().uuid(), status: z.enum(["in_review", "actionable", "noted"]) }).parse(input),
+  )
+  .handler(async ({ data }) => {
+    const db = await admin();
+    const { error } = await db.from("rnd_feedback").update({ status: data.status }).eq("id", data.id);
+    fail("Could not update feedback", error);
+    return { ok: true };
+  });
+
 export const voteDecision = createServerFn({ method: "POST" })
   .inputValidator((i: unknown) =>
     z.object({ id: z.string().uuid(), vote: z.enum(["approve", "reject", "hold"]) }).parse(i),

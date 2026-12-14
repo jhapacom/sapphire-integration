@@ -100,9 +100,9 @@ export const AIIdeaScorer = () => {
         </div>
       </motion.div>
 
-      <div className="grid grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Left - Submit New Idea */}
-        <div className="col-span-5">
+        <div className="xl:col-span-5">
           <Card className="bg-slate-900/50 border-violet-500/20 p-6">
             <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
               <Plus className="w-5 h-5 text-violet-400" />
@@ -200,7 +200,7 @@ export const AIIdeaScorer = () => {
         </div>
 
         {/* Right - Results */}
-        <div className="col-span-7">
+        <div className="xl:col-span-7">
           {currentAnalysis && (
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
@@ -212,38 +212,12 @@ export const AIIdeaScorer = () => {
                   Latest Analysis
                 </h3>
 
-                {evaluatedIdeas[0] && (
-                  <div className="space-y-4">
-                    {/* Score Summary */}
-                    <div className="grid grid-cols-6 gap-2">
-                      {[
-                        { label: "Innovation", score: evaluatedIdeas[0].scores.innovation, icon: Sparkles },
-                        { label: "Feasibility", score: evaluatedIdeas[0].scores.feasibility, icon: Target },
-                        { label: "Market", score: evaluatedIdeas[0].scores.marketPotential, icon: TrendingUp },
-                        { label: "Resources", score: evaluatedIdeas[0].scores.resourceEfficiency, icon: Zap },
-                        { label: "Strategic", score: evaluatedIdeas[0].scores.strategicFit, icon: Users },
-                        { label: "Overall", score: evaluatedIdeas[0].scores.overall, icon: CheckCircle },
-                      ].map((item, idx) => (
-                        <Card
-                          key={idx}
-                          className={`bg-gradient-to-br ${getScoreGradient(item.score)}/10 border-slate-700 p-3 text-center`}
-                        >
-                          <item.icon className={`w-4 h-4 mx-auto mb-1 ${getScoreColor(item.score)}`} />
-                          <p className={`text-2xl font-bold ${getScoreColor(item.score)}`}>
-                            {item.score}
-                          </p>
-                          <p className="text-xs text-slate-500">{item.label}</p>
-                        </Card>
-                      ))}
-                    </div>
-
-                    {/* AI Analysis */}
-                    <ScrollArea className="h-[300px]">
-                      <Card className="bg-slate-800/50 border-slate-700 p-4">
-                        <p className="text-sm text-slate-200 whitespace-pre-wrap">{currentAnalysis}</p>
-                      </Card>
-                    </ScrollArea>
-                  </div>
+                {currentAnalysis && (
+                  <ScrollArea className="h-[300px]">
+                    <Card className="bg-slate-800/50 border-slate-700 p-4">
+                      <p className="text-sm text-slate-200 whitespace-pre-wrap">{currentAnalysis}</p>
+                    </Card>
+                  </ScrollArea>
                 )}
               </Card>
             </motion.div>
@@ -253,7 +227,9 @@ export const AIIdeaScorer = () => {
           <Card className="bg-slate-900/50 border-violet-500/20 p-6">
             <h3 className="text-lg font-semibold text-white mb-4">Evaluation History</h3>
             
-            {evaluatedIdeas.length === 0 ? (
+            {historyLoading ? (
+              <div className="text-center py-8 text-slate-500">Loading saved evaluations…</div>
+            ) : evaluations.length === 0 ? (
               <div className="text-center py-8 text-slate-500">
                 <Lightbulb className="w-12 h-12 mx-auto mb-4 opacity-30" />
                 <p>No ideas evaluated yet. Submit your first idea!</p>
@@ -261,7 +237,7 @@ export const AIIdeaScorer = () => {
             ) : (
               <ScrollArea className="h-[300px]">
                 <div className="space-y-3">
-                  {evaluatedIdeas.map((idea, idx) => (
+                  {evaluations.map((idea, idx) => (
                     <motion.div
                       key={idea.id}
                       initial={{ opacity: 0, x: 20 }}
@@ -273,40 +249,14 @@ export const AIIdeaScorer = () => {
                           <div>
                             <h4 className="font-semibold text-white">{idea.title}</h4>
                             <p className="text-xs text-slate-500 mt-1">
-                              {idea.category} • {idea.timestamp.toLocaleString()}
+                              {idea.category} • {new Date(idea.created_at).toLocaleString()}
                             </p>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <div className={`text-2xl font-bold ${getScoreColor(idea.scores.overall)}`}>
-                              {idea.scores.overall}
-                            </div>
-                            <Badge
-                              className={`${
-                                idea.scores.overall >= 80
-                                  ? "bg-emerald-500/20 text-emerald-400"
-                                  : idea.scores.overall >= 60
-                                  ? "bg-amber-500/20 text-amber-400"
-                                  : "bg-red-500/20 text-red-400"
-                              }`}
-                            >
-                              {idea.scores.overall >= 80 ? "High Potential" : idea.scores.overall >= 60 ? "Promising" : "Needs Work"}
-                            </Badge>
-                          </div>
+                          <Badge variant="outline">Saved</Badge>
                         </div>
-                        <div className="mt-3 grid grid-cols-5 gap-2">
-                          {[
-                            { label: "Inn", score: idea.scores.innovation },
-                            { label: "Feas", score: idea.scores.feasibility },
-                            { label: "Mkt", score: idea.scores.marketPotential },
-                            { label: "Res", score: idea.scores.resourceEfficiency },
-                            { label: "Str", score: idea.scores.strategicFit },
-                          ].map((s, i) => (
-                            <div key={i} className="text-center">
-                              <p className={`text-sm font-bold ${getScoreColor(s.score)}`}>{s.score}</p>
-                              <p className="text-xs text-slate-600">{s.label}</p>
-                            </div>
-                          ))}
-                        </div>
+                        <ScrollArea className="mt-3 max-h-40">
+                          <p className="text-sm whitespace-pre-wrap text-slate-300">{idea.ai_analysis}</p>
+                        </ScrollArea>
                       </Card>
                     </motion.div>
                   ))}
